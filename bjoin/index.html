@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flexible Table Joiner (Offline TSV/CSV Merger)</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --border: #cbd5e1;
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --danger: #dc2626;
+    --text: #1e293b;
+    --muted: #64748b;
+    --code-bg: #f1f5f9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 20px;
+    line-height: 1.5;
+  }
+  .container { max-width: 1200px; margin: 0 auto; }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--border);
+  }
+  header h1 { margin: 0; font-size: 1.5rem; }
+  .badge {
+    display: inline-block;
+    background: #dcfce7;
+    color: #166534;
+    font-size: 0.75rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 600;
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: all 0.15s;
+  }
+  button:hover { background: #f1f5f9; }
+  button.primary {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  button.primary:hover { background: var(--primary-hover); }
+  button.danger { color: var(--danger); border-color: #fecaca; }
+  button.danger:hover { background: #fef2f2; }
+  button.sm { padding: 3px 8px; font-size: 0.75rem; }
+
+  .drop-zone {
+    border: 2px dashed #94a3b8;
+    border-radius: 10px;
+    background: var(--card);
+    padding: 32px;
+    text-align: center;
+    margin-bottom: 20px;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .drop-zone.dragover {
+    border-color: var(--primary);
+    background: #eff6ff;
+  }
+  .drop-zone p { margin: 0 0 12px; color: var(--muted); }
+
+  .section-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    margin: 24px 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .file-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(540px, 1fr));
+    gap: 16px;
+  }
+  .file-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+  }
+  .file-card.collapsed {
+    padding: 10px 14px;
+    background: #f8fafc;
+  }
+  .file-card.collapsed .file-header {
+    border-bottom: none;
+    padding-bottom: 0;
+    margin-bottom: 0;
+  }
+  .file-card.collapsed .file-body {
+    display: none;
+  }
+  .collapsed-summary {
+    font-size: 0.78rem;
+    color: var(--primary);
+    margin-top: 2px;
+  }
+  .file-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+  .file-name {
+    font-weight: 700;
+    font-size: 1rem;
+    word-break: break-all;
+  }
+  .file-meta { font-size: 0.75rem; color: var(--muted); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .form-group { margin-bottom: 10px; }
+  label { display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 3px; color: #334155; }
+  input[type="text"], select {
+    width: 100%;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-size: 0.85rem;
+    font-family: inherit;
+  }
+  input[type="text"].mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+  .key-transform-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 10px;
+    margin-bottom: 10px;
+  }
+  .key-preview {
+    margin-top: 8px;
+    padding: 6px 8px;
+    background: var(--code-bg);
+    border-radius: 4px;
+    font-size: 0.78rem;
+    font-family: ui-monospace, monospace;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .key-preview span.arrow { color: var(--primary); font-weight: bold; margin: 0 4px; }
+
+  .col-selector {
+    max-height: 140px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 6px 8px;
+    background: #fff;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 4px;
+  }
+  .col-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .col-item input { margin: 0; }
+
+  .global-settings {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-top: 16px;
+  }
+
+  .actions-bar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-top: 16px;
+  }
+
+  .preview-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-top: 20px;
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    font-family: ui-monospace, monospace;
+  }
+  th, td {
+    border: 1px solid #e2e8f0;
+    padding: 5px 8px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  th { background: #f1f5f9; font-weight: 700; }
+  .status-msg { font-size: 0.85rem; color: var(--muted); }
+  .error-text { color: var(--danger); font-size: 0.8rem; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div>
+      <h1 id="ui-title">Flexible Table Joiner <span class="badge" id="ui-badge">100% Offline / Local</span></h1>
+    </div>
+  </header>
+
+  <div class="drop-zone" id="drop-zone">
+    <p id="ui-drop-text">TSV / CSV ファイルをここにドラッグ＆ドロップ（2ファイル以上・複数同時可）</p>
+    <input type="file" id="file-input" multiple accept=".tsv,.csv,.txt,.tab,text/plain,text/csv,text/tab-separated-values" style="display:none">
+    <button class="primary" onclick="document.getElementById('file-input').click()" id="ui-select-btn">ファイルを選択</button>
+  </div>
+
+  <div id="workspace" style="display:none;">
+    <div class="section-title" style="flex-wrap: wrap;">
+      <span id="ui-sec-files">1. ファイル別設定（キー列・キー加工・値列）</span>
+      <button class="sm primary" onclick="applyFirstToAll()" id="ui-apply-all">#1の設定を全ファイルに適用</button>
+      <button class="sm" onclick="toggleAllCollapse(false)" id="ui-expand-all">すべて展開</button>
+      <button class="sm" onclick="toggleAllCollapse(true)" id="ui-collapse-others">#2以降を折りたたむ</button>
+      <button class="sm danger" onclick="clearAllFiles()" id="ui-clear-all">すべてクリア</button>
+    </div>
+
+    <div class="file-list" id="file-list"></div>
+
+    <div class="section-title" id="ui-sec-global">2. 結合・出力設定</div>
+    <div class="global-settings">
+      <div class="grid-3">
+        <div class="form-group">
+          <label id="ui-lbl-join-type">結合方式 (Join Type)</label>
+          <select id="join-type">
+            <option value="outer">Outer Join (和集合 / すべてのキーを保持)</option>
+            <option value="inner">Inner Join (積集合 / 全ファイル共通のキーのみ)</option>
+            <option value="left">Left Join (1番目のファイルを基準)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label id="ui-lbl-dup">同一ファイル内の重複キー処理</label>
+          <select id="dup-strategy">
+            <option value="first">最初の行を採用 (Keep First)</option>
+            <option value="last">最後の行を採用 (Keep Last)</option>
+            <option value="concat">値をセミコロン(;)で結合 (Concatenate)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label id="ui-lbl-na">欠損値 (NA) の埋め文字</label>
+          <input type="text" id="na-value" value="NA">
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="form-group">
+          <label id="ui-lbl-col-prefix">出力列名のルール</label>
+          <select id="col-prefix-mode">
+            <option value="filename">ファイル名_元の列名 (例: sample1_TPM)</option>
+            <option value="original">元の列名のみ (重複時は連番付与)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label id="ui-lbl-out-key">出力時のキー列名</label>
+          <input type="text" id="out-key-name" value="KEY">
+        </div>
+        <div class="form-group">
+          <label id="ui-lbl-out-sep">出力フォーマット</label>
+          <select id="out-sep">
+            <option value="&#9;">TSV (タブ区切り / .tsv)</option>
+            <option value=",">CSV (カンマ区切り / .csv)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="actions-bar">
+        <button class="primary" onclick="runJoin()" id="ui-run-btn">結合を実行してプレビュー</button>
+        <button onclick="downloadResult()" id="ui-dl-btn" disabled>結果をダウンロード</button>
+        <span class="status-msg" id="status-msg"></span>
+      </div>
+    </div>
+
+    <div class="preview-box" id="preview-box" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <strong id="ui-preview-title">結合結果プレビュー（先頭20行）</strong>
+        <span class="status-msg" id="result-stats"></span>
+      </div>
+      <div id="preview-table-wrap"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// --- 日英併記ラベル定義 ---
+const UI_TEXT = {
+  dropText: "TSV / CSV ファイルをここにドラッグ＆ドロップ（2ファイル以上・複数同時可） / Drag & drop TSV/CSV files here (2+ files)",
+  selectBtn: "ファイルを選択 / Select Files",
+  secFiles: "1. ファイル別設定 / Per-File Settings (Key, Transform, Values)",
+  applyAll: "#1の設定を全ファイルに適用 / Apply #1 Settings to All",
+  expandAll: "すべて展開 / Expand All",
+  collapseOthers: "#2以降を折りたたむ / Collapse #2+",
+  clearAll: "すべてクリア / Clear All",
+  secGlobal: "2. 結合・出力設定 / Join & Output Settings",
+  lblJoinType: "結合方式 / Join Type",
+  optOuter: "Outer Join (和集合 / Keep all keys)",
+  optInner: "Inner Join (積集合 / Common keys only)",
+  optLeft: "Left Join (1番目基準 / Keep keys from 1st file)",
+  lblDup: "同一ファイル内の重複キー処理 / Duplicate Keys",
+  optFirst: "最初の行を採用 / Keep First Row",
+  optLast: "最後の行を採用 / Keep Last Row",
+  optConcat: "値を ';' で結合 / Concatenate with ';'",
+  lblNa: "欠損値 (NA) の埋め文字 / Missing Value String",
+  lblColPrefix: "出力列名のルール / Output Column Naming",
+  optPrefixFile: "ファイル名_元の列名 / Filename_Column (e.g., sample1_TPM)",
+  optPrefixOrig: "元の列名のみ / Original Column Name Only",
+  lblOutKey: "出力時のキー列名 / Output Key Column Name",
+  lblOutSep: "出力フォーマット / Output Format",
+  runBtn: "結合を実行してプレビュー / Run Join & Preview",
+  dlBtn: "結果をダウンロード / Download Result",
+  previewTitle: "結合結果プレビュー（先頭20行） / Join Result Preview (First 20 rows)",
+  sepLabel: "区切り文字 / Delimiter",
+  headerLabel: "1行目はヘッダー / 1st row is header",
+  keyColLabel: "キー列 / Key Column",
+  trimPrefix: "Prefix削除 / Strip Prefix",
+  addPrefix: "Prefix追加 / Add Prefix",
+  trimSuffix: "Suffix削除 / Strip Suffix",
+  addSuffix: "Suffix追加 / Add Suffix",
+  regexPat: "正規表現置換 / Regex Search",
+  regexRep: "置換後文字列 / Regex Replace",
+  caseMode: "大文字・小文字 / Case",
+  valColsLabel: "出力する値 (Value) 列 / Value Columns to Include",
+  selAll: "全選択 / All",
+  selNonKey: "キー以外 / Non-Key",
+  deselAll: "全解除 / Clear",
+  previewKey: "キー加工プレビュー / Key Preview:",
+  removeFile: "削除 / Remove",
+  fileInfo: (sizeMB, cols) => `${sizeMB} MB | ${cols} 列 (cols)`,
+  needTwoFiles: "結合するには2つ以上のファイルを読み込んでください。 / Please load at least 2 files to join.",
+  processingFile: (idx, total, name) => `処理中 / Processing (${idx}/${total}): ${name} ...`,
+  buildingOutput: "結合テーブル構築中 / Building output...",
+  doneStats: (r, c, ms) => `完了 / Done: ${r.toLocaleString()} 行 (rows) × ${c} 列 (cols) (${ms} ms)`
+};
+
+let filesState = []; // { id, file, name, baseName, sizeMB, sep, hasHeader, headers, sampleRows, keyCol, trimPrefix, addPrefix, trimSuffix, addSuffix, regexPat, regexRep, caseMode, selectedCols, collapsed }
+let lastOutputBlob = null;
+let lastOutputExt = "tsv";
+
+function applyLang() {
+  const t = UI_TEXT;
+  document.getElementById("ui-drop-text").textContent = t.dropText;
+  document.getElementById("ui-select-btn").textContent = t.selectBtn;
+  document.getElementById("ui-sec-files").textContent = t.secFiles;
+  document.getElementById("ui-apply-all").textContent = t.applyAll;
+  document.getElementById("ui-expand-all").textContent = t.expandAll;
+  document.getElementById("ui-collapse-others").textContent = t.collapseOthers;
+  document.getElementById("ui-clear-all").textContent = t.clearAll;
+  document.getElementById("ui-sec-global").textContent = t.secGlobal;
+  document.getElementById("ui-lbl-join-type").textContent = t.lblJoinType;
+  const jt = document.getElementById("join-type");
+  jt.options[0].text = t.optOuter;
+  jt.options[1].text = t.optInner;
+  jt.options[2].text = t.optLeft;
+  document.getElementById("ui-lbl-dup").textContent = t.lblDup;
+  const ds = document.getElementById("dup-strategy");
+  ds.options[0].text = t.optFirst;
+  ds.options[1].text = t.optLast;
+  ds.options[2].text = t.optConcat;
+  document.getElementById("ui-lbl-na").textContent = t.lblNa;
+  document.getElementById("ui-lbl-col-prefix").textContent = t.lblColPrefix;
+  const cp = document.getElementById("col-prefix-mode");
+  cp.options[0].text = t.optPrefixFile;
+  cp.options[1].text = t.optPrefixOrig;
+  document.getElementById("ui-lbl-out-key").textContent = t.lblOutKey;
+  document.getElementById("ui-lbl-out-sep").textContent = t.lblOutSep;
+  document.getElementById("ui-run-btn").textContent = t.runBtn;
+  document.getElementById("ui-dl-btn").textContent = t.dlBtn;
+  document.getElementById("ui-preview-title").textContent = t.previewTitle;
+}
+
+// --- ドラッグ＆ドロップとファイル選択 ---
+const dropZone = document.getElementById("drop-zone");
+const fileInput = document.getElementById("file-input");
+
+dropZone.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  dropZone.classList.add("dragover");
+});
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+dropZone.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  dropZone.classList.remove("dragover");
+  if (e.dataTransfer.files.length > 0) {
+    await handleFiles(Array.from(e.dataTransfer.files));
+  }
+});
+fileInput.addEventListener("change", async (e) => {
+  const selectedFiles = Array.from(e.target.files);
+  fileInput.value = "";
+  if (selectedFiles.length > 0) {
+    await handleFiles(selectedFiles);
+  }
+});
+
+// 先頭64KBだけ読んでヘッダーとサンプル行を取得（巨大ファイルでも一瞬・省メモリ）
+async function readHeadSlice(file, bytes = 65536) {
+  const slice = file.slice(0, bytes);
+  return await slice.text();
+}
+
+async function handleFiles(fileList) {
+  for (const file of fileList) {
+    const headText = await readHeadSlice(file);
+    const baseName = file.name.replace(/\.[^/.]+$/, "");
+    const detectedSep = detectDelimiter(headText, file.name);
+    const id = "f_" + Math.random().toString(36).slice(2, 9);
+
+    const fileObj = {
+      id,
+      file, // File参照のみ保持（生テキストはメモリに持たない）
+      name: file.name,
+      baseName,
+      sizeMB: (file.size / (1024 * 1024)).toFixed(1),
+      sep: detectedSep,
+      hasHeader: true,
+      headers: [],
+      sampleRows: [],
+      keyCol: 0,
+      trimPrefix: "",
+      addPrefix: "",
+      trimSuffix: "",
+      addSuffix: "",
+      regexPat: "",
+      regexRep: "",
+      caseMode: "none",
+      selectedCols: new Set(),
+      collapsed: filesState.length > 0
+    };
+    await parseHeadOnly(fileObj, true);
+    filesState.push(fileObj);
+  }
+  document.getElementById("workspace").style.display = "block";
+  renderFileCards();
+}
+
+function detectDelimiter(text, filename) {
+  const firstLine = text.split(/\r?\n/)[0] || "";
+  const tabCount = (firstLine.match(/\t/g) || []).length;
+  const commaCount = (firstLine.match(/,/g) || []).length;
+  if (tabCount > commaCount) return "\t";
+  if (commaCount > tabCount) return ",";
+  return filename.toLowerCase().endsWith(".csv") ? "," : "\t";
+}
+
+// 1行パース（クォート対応）
+function parseSingleLine(line, sep) {
+  if (!line.includes('"')) {
+    return line.split(sep);
+  }
+  const row = [];
+  let val = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (inQuotes) {
+      if (c === '"' && line[i + 1] === '"') {
+        val += '"';
+        i++;
+      } else if (c === '"') {
+        inQuotes = false;
+      } else {
+        val += c;
+      }
+    } else {
+      if (c === '"') {
+        inQuotes = true;
+      } else if (c === sep) {
+        row.push(val);
+        val = "";
+      } else {
+        val += c;
+      }
+    }
+  }
+  row.push(val);
+  return row;
+}
+
+async function parseHeadOnly(f, resetSelection = false) {
+  const headText = await readHeadSlice(f.file);
+  const rawLines = headText.split(/\r?\n/).filter(l => l.length > 0).slice(0, 10);
+  const parsed = rawLines.map(l => parseSingleLine(l, f.sep));
+
+  if (parsed.length === 0) {
+    f.headers = [];
+    f.sampleRows = [];
+    return;
+  }
+  if (f.hasHeader) {
+    f.headers = parsed[0].map((h, idx) => h.trim() || `Col_${idx + 1}`);
+    f.sampleRows = parsed.slice(1, 5);
+  } else {
+    const colCount = parsed[0].length;
+    f.headers = Array.from({ length: colCount }, (_, i) => `Col_${i + 1}`);
+    f.sampleRows = parsed.slice(0, 4);
+  }
+
+  if (resetSelection) {
+    f.keyCol = 0;
+    f.selectedCols = new Set();
+    for (let i = 1; i < f.headers.length; i++) {
+      f.selectedCols.add(i);
+    }
+  } else {
+    if (f.keyCol >= f.headers.length) f.keyCol = 0;
+    const validCols = new Set();
+    f.selectedCols.forEach(c => { if (c < f.headers.length) validCols.add(c); });
+    f.selectedCols = validCols;
+  }
+}
+
+// --- ストリーミング行イテレータ（OOM回避の要） ---
+async function* streamFileLines(file) {
+  const reader = file.stream().pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let start = 0;
+    let nlIdx;
+    while ((nlIdx = buffer.indexOf("\n", start)) !== -1) {
+      let line = buffer.slice(start, nlIdx);
+      if (line.endsWith("\r")) line = line.slice(0, -1);
+      yield line;
+      start = nlIdx + 1;
+    }
+    buffer = buffer.slice(start);
+  }
+  if (buffer.length > 0) {
+    if (buffer.endsWith("\r")) buffer = buffer.slice(0, -1);
+    yield buffer;
+  }
+}
+
+// --- キー加工ロジック ---
+function transformKey(rawVal, f, compiledRegex) {
+  let k = (rawVal == null ? "" : String(rawVal)).trim();
+  if (f.trimPrefix && k.startsWith(f.trimPrefix)) {
+    k = k.slice(f.trimPrefix.length);
+  }
+  if (f.trimSuffix && k.endsWith(f.trimSuffix)) {
+    k = k.slice(0, k.length - f.trimSuffix.length);
+  }
+  if (compiledRegex) {
+    k = k.replace(compiledRegex, f.regexRep || "");
+  }
+  if (f.addPrefix) {
+    k = f.addPrefix + k;
+  }
+  if (f.addSuffix) {
+    k = k + f.addSuffix;
+  }
+  if (f.caseMode === "upper") k = k.toUpperCase();
+  if (f.caseMode === "lower") k = k.toLowerCase();
+  return k;
+}
+
+function getCompiledRegex(pat) {
+  if (!pat) return { regex: null, error: null };
+  try {
+    return { regex: new RegExp(pat, "g"), error: null };
+  } catch (e) {
+    return { regex: null, error: e.message };
+  }
+}
+
+// --- カードUIの描画 ---
+function renderFileCards() {
+  const t = UI_TEXT;
+  const container = document.getElementById("file-list");
+  container.innerHTML = "";
+
+  filesState.forEach((f, idx) => {
+    const card = document.createElement("div");
+    card.className = "file-card" + (f.collapsed ? " collapsed" : "");
+
+    const keyName = f.headers[f.keyCol] || "";
+    const valNames = Array.from(f.selectedCols).sort((a, b) => a - b).map(i => f.headers[i]).join(", ");
+    const summaryText = `Key: [${escapeHtml(keyName)}] | Values (${f.selectedCols.size}): ${escapeHtml(valNames || "none")}`;
+
+    const headerOptions = f.headers.map((h, i) =>
+      `<option value="${i}" ${f.keyCol === i ? "selected" : ""}>[${i + 1}] ${escapeHtml(h)}</option>`
+    ).join("");
+
+    const colCheckboxes = f.headers.map((h, i) => `
+      <label class="col-item" title="${escapeHtml(h)}">
+        <input type="checkbox" ${f.selectedCols.has(i) ? "checked" : ""}
+          onchange="toggleValCol('${f.id}', ${i}, this.checked)">
+        <span>[${i + 1}] ${escapeHtml(h)}</span>
+      </label>
+    `).join("");
+
+    card.innerHTML = `
+      <div class="file-header">
+        <div style="cursor:pointer; flex:1;" onclick="toggleCardCollapse('${f.id}')">
+          <div class="file-name">${f.collapsed ? "▶" : "▼"} #${idx + 1}: ${escapeHtml(f.name)}</div>
+          <div class="file-meta">${t.fileInfo(f.sizeMB, f.headers.length)}</div>
+          ${f.collapsed ? `<div class="collapsed-summary">${summaryText}</div>` : ""}
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button class="sm" onclick="toggleCardCollapse('${f.id}')">${f.collapsed ? "＋" : "－"}</button>
+          ${idx > 0 ? `<button class="sm" onclick="moveFile(${idx}, -1)">↑</button>` : ""}
+          ${idx < filesState.length - 1 ? `<button class="sm" onclick="moveFile(${idx}, 1)">↓</button>` : ""}
+          <button class="sm danger" onclick="removeFile('${f.id}')">${t.removeFile}</button>
+        </div>
+      </div>
+
+      <div class="file-body">
+        <div class="grid-3">
+          <div class="form-group">
+            <label>${t.sepLabel}</label>
+            <select onchange="updateParseOpt('${f.id}', 'sep', this.value)">
+              <option value="\t" ${f.sep === "\t" ? "selected" : ""}>Tab (TSV)</option>
+              <option value="," ${f.sep === "," ? "selected" : ""}>Comma (CSV)</option>
+              <option value=";" ${f.sep === ";" ? "selected" : ""}>Semicolon (;)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>${t.keyColLabel}</label>
+            <select onchange="updateKeyCol('${f.id}', this.value)">${headerOptions}</select>
+          </div>
+          <div class="form-group" style="display:flex; align-items:flex-end; padding-bottom:4px;">
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
+              <input type="checkbox" ${f.hasHeader ? "checked" : ""} onchange="updateParseOpt('${f.id}', 'hasHeader', this.checked)">
+              <span>${t.headerLabel}</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="key-transform-box">
+          <div class="grid-2">
+            <div class="form-group">
+              <label>${t.trimPrefix}</label>
+              <input type="text" class="mono" value="${escapeHtml(f.trimPrefix)}" placeholder="e.g. chr"
+                oninput="updateTransform('${f.id}', 'trimPrefix', this.value)">
+            </div>
+            <div class="form-group">
+              <label>${t.addPrefix}</label>
+              <input type="text" class="mono" value="${escapeHtml(f.addPrefix)}" placeholder="e.g. gene:"
+                oninput="updateTransform('${f.id}', 'addPrefix', this.value)">
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label>${t.trimSuffix}</label>
+              <input type="text" class="mono" value="${escapeHtml(f.trimSuffix)}" placeholder="e.g. .1"
+                oninput="updateTransform('${f.id}', 'trimSuffix', this.value)">
+            </div>
+            <div class="form-group">
+              <label>${t.addSuffix}</label>
+              <input type="text" class="mono" value="${escapeHtml(f.addSuffix)}" placeholder="e.g. _hg38"
+                oninput="updateTransform('${f.id}', 'addSuffix', this.value)">
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="form-group" style="margin-bottom:0;">
+              <label>${t.regexPat}</label>
+              <input type="text" class="mono" value="${escapeHtml(f.regexPat)}" placeholder="e.g. \\.[0-9]+$"
+                oninput="updateTransform('${f.id}', 'regexPat', this.value)">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label>${t.regexRep}</label>
+              <input type="text" class="mono" value="${escapeHtml(f.regexRep)}" placeholder=""
+                oninput="updateTransform('${f.id}', 'regexRep', this.value)">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label>${t.caseMode}</label>
+              <select onchange="updateTransform('${f.id}', 'caseMode', this.value)">
+                <option value="none" ${f.caseMode === "none" ? "selected" : ""}>As-is</option>
+                <option value="upper" ${f.caseMode === "upper" ? "selected" : ""}>UPPER</option>
+                <option value="lower" ${f.caseMode === "lower" ? "selected" : ""}>lower</option>
+              </select>
+            </div>
+          </div>
+          <div class="key-preview" id="kp_${f.id}"></div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:0;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <label style="margin:0;">${t.valColsLabel}</label>
+            <div style="display:flex; gap:4px;">
+              <button class="sm" onclick="bulkSelectCols('${f.id}', 'all')">${t.selAll}</button>
+              <button class="sm" onclick="bulkSelectCols('${f.id}', 'nonkey')">${t.selNonKey}</button>
+              <button class="sm" onclick="bulkSelectCols('${f.id}', 'none')">${t.deselAll}</button>
+            </div>
+          </div>
+          <div class="col-selector">${colCheckboxes}</div>
+        </div>
+      </div>
+    `;
+    container.appendChild(card);
+    if (!f.collapsed) updateKeyPreview(f);
+  });
+}
+
+function updateKeyPreview(f) {
+  const el = document.getElementById("kp_" + f.id);
+  if (!el) return;
+  const t = UI_TEXT;
+  const { regex, error } = getCompiledRegex(f.regexPat);
+  if (error) {
+    el.innerHTML = `<span class="error-text">Regex Error: ${escapeHtml(error)}</span>`;
+    return;
+  }
+  const samples = f.sampleRows.slice(0, 3).map(r => r[f.keyCol] ?? "");
+  if (samples.length === 0) {
+    el.textContent = t.previewKey + " (no data)";
+    return;
+  }
+  const previewStr = samples.map(s => {
+    const tr = transformKey(s, f, regex);
+    return `${escapeHtml(s)}<span class="arrow">→</span><strong>${escapeHtml(tr)}</strong>`;
+  }).join(" &nbsp;|&nbsp; ");
+  el.innerHTML = `${t.previewKey} ${previewStr}`;
+}
+
+// --- 状態更新ハンドラ ---
+async function updateParseOpt(id, prop, val) {
+  const f = filesState.find(x => x.id === id);
+  if (!f) return;
+  f[prop] = val;
+  await parseHeadOnly(f, true);
+  renderFileCards();
+}
+
+function updateKeyCol(id, val) {
+  const f = filesState.find(x => x.id === id);
+  if (!f) return;
+  f.keyCol = parseInt(val, 10);
+  updateKeyPreview(f);
+}
+
+function updateTransform(id, prop, val) {
+  const f = filesState.find(x => x.id === id);
+  if (!f) return;
+  f[prop] = val;
+  updateKeyPreview(f);
+}
+
+function toggleValCol(id, colIdx, checked) {
+  const f = filesState.find(x => x.id === id);
+  if (!f) return;
+  if (checked) f.selectedCols.add(colIdx);
+  else f.selectedCols.delete(colIdx);
+}
+
+function bulkSelectCols(id, mode) {
+  const f = filesState.find(x => x.id === id);
+  if (!f) return;
+  f.selectedCols.clear();
+  if (mode === "all") {
+    f.headers.forEach((_, i) => f.selectedCols.add(i));
+  } else if (mode === "nonkey") {
+    f.headers.forEach((_, i) => { if (i !== f.keyCol) f.selectedCols.add(i); });
+  }
+  renderFileCards();
+}
+
+function applyFirstToAll() {
+  if (filesState.length < 2) return;
+  const src = filesState[0];
+  const srcKeyName = src.headers[src.keyCol];
+  const srcSelectedNames = new Set(Array.from(src.selectedCols).map(i => src.headers[i]));
+
+  for (let i = 1; i < filesState.length; i++) {
+    const dst = filesState[i];
+    dst.trimPrefix = src.trimPrefix;
+    dst.addPrefix = src.addPrefix;
+    dst.trimSuffix = src.trimSuffix;
+    dst.addSuffix = src.addSuffix;
+    dst.regexPat = src.regexPat;
+    dst.regexRep = src.regexRep;
+    dst.caseMode = src.caseMode;
+
+    const foundKeyIdx = dst.headers.indexOf(srcKeyName);
+    if (foundKeyIdx !== -1) {
+      dst.keyCol = foundKeyIdx;
+    } else if (src.keyCol < dst.headers.length) {
+      dst.keyCol = src.keyCol;
+    }
+
+    const newSelected = new Set();
+    dst.headers.forEach((h, idx) => {
+      if (srcSelectedNames.has(h)) newSelected.add(idx);
+    });
+    if (newSelected.size > 0) {
+      dst.selectedCols = newSelected;
+    } else {
+      src.selectedCols.forEach(idx => {
+        if (idx < dst.headers.length) newSelected.add(idx);
+      });
+      dst.selectedCols = newSelected;
+    }
+  }
+  renderFileCards();
+}
+
+function toggleCardCollapse(id) {
+  const f = filesState.find(x => x.id === id);
+  if (!f) return;
+  f.collapsed = !f.collapsed;
+  renderFileCards();
+}
+
+function toggleAllCollapse(collapseOthers) {
+  filesState.forEach((f, idx) => {
+    f.collapsed = collapseOthers ? idx > 0 : false;
+  });
+  renderFileCards();
+}
+
+function moveFile(idx, dir) {
+  const target = idx + dir;
+  if (target < 0 || target >= filesState.length) return;
+  const tmp = filesState[idx];
+  filesState[idx] = filesState[target];
+  filesState[target] = tmp;
+  renderFileCards();
+}
+
+function removeFile(id) {
+  filesState = filesState.filter(x => x.id !== id);
+  if (filesState.length === 0) {
+    document.getElementById("workspace").style.display = "none";
+    document.getElementById("preview-box").style.display = "none";
+  } else {
+    renderFileCards();
+  }
+}
+
+function clearAllFiles() {
+  filesState = [];
+  lastOutputBlob = null;
+  document.getElementById("workspace").style.display = "none";
+  document.getElementById("preview-box").style.display = "none";
+}
+
+// --- ストリーミング対応・省メモリ結合処理 ---
+async function runJoin() {
+  const t = UI_TEXT;
+  const statusEl = document.getElementById("status-msg");
+  const runBtn = document.getElementById("ui-run-btn");
+  if (filesState.length < 2) {
+    statusEl.innerHTML = `<span class="error-text">${t.needTwoFiles}</span>`;
+    return;
+  }
+
+  runBtn.disabled = true;
+  lastOutputBlob = null;
+  document.getElementById("ui-dl-btn").disabled = true;
+
+  const t0 = performance.now();
+  const joinType = document.getElementById("join-type").value;
+  const dupStrategy = document.getElementById("dup-strategy").value;
+  const naValue = document.getElementById("na-value").value;
+  const colPrefixMode = document.getElementById("col-prefix-mode").value;
+  const outKeyName = document.getElementById("out-key-name").value || "KEY";
+  const outSep = document.getElementById("out-sep").value;
+
+  const fileMaps = [];
+  const outputHeaders = [outKeyName];
+  const usedHeaderNames = new Set([outKeyName]);
+
+  for (let fIdx = 0; fIdx < filesState.length; fIdx++) {
+    const f = filesState[fIdx];
+    statusEl.textContent = t.processingFile(fIdx + 1, filesState.length, f.name);
+    await new Promise(r => setTimeout(r, 0));
+
+    const { regex, error } = getCompiledRegex(f.regexPat);
+    if (error) {
+      statusEl.innerHTML = `<span class="error-text">[${escapeHtml(f.name)}] Regex Error: ${escapeHtml(error)}</span>`;
+      runBtn.disabled = false;
+      return;
+    }
+
+    const valColIndices = Array.from(f.selectedCols).sort((a, b) => a - b);
+    const colCount = valColIndices.length;
+
+    for (const cIdx of valColIndices) {
+      let colName = colPrefixMode === "filename"
+        ? `${f.baseName}_${f.headers[cIdx]}`
+        : f.headers[cIdx];
+
+      if (usedHeaderNames.has(colName)) {
+        let suffix = 2;
+        while (usedHeaderNames.has(`${colName}_${suffix}`)) suffix++;
+        colName = `${colName}_${suffix}`;
+      }
+      usedHeaderNames.add(colName);
+      outputHeaders.push(colName);
+    }
+
+    const formatCell = (cell) => {
+      const s = String(cell);
+      if (outSep === "," && (s.includes(",") || s.includes('"') || s.includes("\n"))) {
+        return `"${s.replace(/"/g, '""')}"`;
+      }
+      return s;
+    };
+
+    const map = new Map();
+    let lineNum = 0;
+    for await (const line of streamFileLines(f.file)) {
+      lineNum++;
+      if (f.hasHeader && lineNum === 1) continue;
+      if (!line) continue;
+
+      const row = parseSingleLine(line, f.sep);
+      const key = transformKey(row[f.keyCol], f, regex);
+
+      if (colCount === 0) {
+        if (!map.has(key)) map.set(key, "");
+        continue;
+      }
+
+      if (!map.has(key)) {
+        const joinedVals = valColIndices.map(cIdx => {
+          const v = (row[cIdx] !== undefined && row[cIdx] !== "") ? row[cIdx] : naValue;
+          return formatCell(v);
+        }).join(outSep);
+        map.set(key, joinedVals);
+      } else if (dupStrategy === "last") {
+        const joinedVals = valColIndices.map(cIdx => {
+          const v = (row[cIdx] !== undefined && row[cIdx] !== "") ? row[cIdx] : naValue;
+          return formatCell(v);
+        }).join(outSep);
+        map.set(key, joinedVals);
+      } else if (dupStrategy === "concat") {
+        const prevVals = parseSingleLine(map.get(key), outSep);
+        const merged = valColIndices.map((cIdx, i) => {
+          const v = (row[cIdx] !== undefined && row[cIdx] !== "") ? row[cIdx] : naValue;
+          return formatCell(`${prevVals[i]};${v}`);
+        }).join(outSep);
+        map.set(key, merged);
+      }
+    }
+
+    const emptyBlock = Array(colCount).fill(formatCell(naValue)).join(outSep);
+    fileMaps.push({ map, colCount, emptyBlock });
+  }
+
+  statusEl.textContent = t.buildingOutput;
+  await new Promise(r => setTimeout(r, 0));
+
+  let targetKeys = [];
+  if (joinType === "outer") {
+    const keySet = new Set();
+    for (const fm of fileMaps) {
+      for (const k of fm.map.keys()) keySet.add(k);
+    }
+    targetKeys = Array.from(keySet);
+  } else if (joinType === "inner") {
+    const firstKeys = Array.from(fileMaps[0].map.keys());
+    targetKeys = firstKeys.filter(k => fileMaps.every(fm => fm.map.has(k)));
+  } else if (joinType === "left") {
+    targetKeys = Array.from(fileMaps[0].map.keys());
+  }
+
+  const formatCell = (cell) => {
+    const s = String(cell);
+    if (outSep === "," && (s.includes(",") || s.includes('"') || s.includes("\n"))) {
+      return `"${s.replace(/"/g, '""')}"`;
+    }
+    return s;
+  };
+
+  const blobParts = [outputHeaders.map(formatCell).join(outSep) + "\n"];
+  let chunkLines = [];
+  const previewRows = [];
+
+  for (let i = 0; i < targetKeys.length; i++) {
+    const k = targetKeys[i];
+    const parts = [formatCell(k)];
+    for (const fm of fileMaps) {
+      if (fm.colCount === 0) continue;
+      const valStr = fm.map.get(k);
+      parts.push(valStr !== undefined ? valStr : fm.emptyBlock);
+    }
+    const lineStr = parts.join(outSep);
+    chunkLines.push(lineStr);
+
+    if (i < 20) {
+      previewRows.push(parseSingleLine(lineStr, outSep));
+    }
+
+    if (chunkLines.length >= 5000) {
+      blobParts.push(chunkLines.join("\n") + "\n");
+      chunkLines = [];
+    }
+  }
+  if (chunkLines.length > 0) {
+    blobParts.push(chunkLines.join("\n") + "\n");
+    chunkLines = [];
+  }
+
+  lastOutputBlob = new Blob(blobParts, { type: "text/plain;charset=utf-8" });
+  lastOutputExt = outSep === "," ? "csv" : "tsv";
+
+  const ms = Math.round(performance.now() - t0);
+  statusEl.textContent = `${t.doneStats(targetKeys.length, outputHeaders.length, ms)} [${(lastOutputBlob.size / (1024 * 1024)).toFixed(1)} MB]`;
+  document.getElementById("ui-dl-btn").disabled = false;
+  runBtn.disabled = false;
+
+  renderPreviewTable(outputHeaders, previewRows, targetKeys.length);
+}
+
+function renderPreviewTable(headers, previewRows, totalRows) {
+  const t = UI_TEXT;
+  document.getElementById("preview-box").style.display = "block";
+
+  let html = "<table><thead><tr>";
+  for (const h of headers) html += `<th>${escapeHtml(h)}</th>`;
+  html += "</tr></thead><tbody>";
+
+  for (const r of previewRows) {
+    html += "<tr>";
+    for (const cell of r) html += `<td>${escapeHtml(cell)}</td>`;
+    html += "</tr>";
+  }
+  html += "</tbody></table>";
+  document.getElementById("preview-table-wrap").innerHTML = html;
+}
+
+function downloadResult() {
+  if (!lastOutputBlob) return;
+  const url = URL.createObjectURL(lastOutputBlob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `joined_result.${lastOutputExt}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// 初期化
+applyLang();
+</script>
+</body>
+</html>
