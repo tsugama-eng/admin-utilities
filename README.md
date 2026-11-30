@@ -1,3 +1,5 @@
+![banner image](./om_admin.jpg)
+
 # admin-utilities
 
 Small scripts and utilities for automating daily administrative tasks.
