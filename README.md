@@ -8,4 +8,5 @@ Small scripts and utilities for automating daily administrative tasks.
 * **[bmspdf](./bmspdf/)** — Merge & split `.pdf` files on a web browser (locally).
 * **[bjoin](./bjoin/)** — Join table (e.g., `.csv` and `.tsv`) files on a web browser (locally).
 
-<img src="./om_admin.jpg" alt="banner_image" width="450">
+
+<img src="./om_admin.jpg" alt="banner_image" width="300">
