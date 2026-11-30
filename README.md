@@ -1,4 +1,4 @@
-![banner image](./om_admin.jpg)
+<img src="./om_admin.jpg" alt="banner_image" width="300">
 
 # admin-utilities
 
